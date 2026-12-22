@@ -5,6 +5,11 @@ export interface Config {
   /** Without a key, calls use the scripted brain. */
   readonly geminiApiKey?: string;
   readonly geminiModel: string;
+  /** Needed only to place calls. */
+  readonly accountSid?: string;
+  readonly phoneNumber?: string;
+  /** The only numbers we may call: people who agreed to take part. */
+  readonly allowedNumbers: readonly string[];
   readonly maxCallSeconds: number;
   readonly maxTotalMinutes: number;
   readonly maxConcurrentCalls: number;
@@ -27,6 +32,9 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
     publicUrl,
     port: positive("PORT", 3000),
     geminiApiKey: env.GEMINI_API_KEY || undefined,
+    accountSid: env.TWILIO_ACCOUNT_SID || undefined,
+    phoneNumber: env.TWILIO_PHONE_NUMBER || undefined,
+    allowedNumbers: (env.ALLOWED_NUMBERS ?? "").split(",").map((n) => n.trim()).filter(Boolean),
     geminiModel: env.GEMINI_MODEL || DEFAULT_GEMINI_MODEL,
     maxCallSeconds: positive("MAX_CALL_SECONDS", 240),
     maxTotalMinutes: positive("MAX_TOTAL_MINUTES", 60),

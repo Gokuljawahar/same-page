@@ -11,6 +11,8 @@
   "scripts": {
     "start": "node --env-file=.env src/main.ts",
     "simulate": "node src/simulate.ts",
+    "simulate:call": "node --env-file=.env src/simulate.ts --call",
+    "call": "node --env-file=.env src/call.ts",
     "simulate:ai": "node --env-file=.env src/simulate.ts --ai",
     "test": "node --test \"test/*.test.ts\"",
     "typecheck": "tsc",

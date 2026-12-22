@@ -9,9 +9,9 @@ One person, one wrong bill, one clear result: practise, call, agree, coach.
 ## Steps
 
 1. [x] Scaffold: call logic, simulator, Conversation Relay server, credit guards
-2. [ ] AI brain behind the `Brain` interface, with streaming replies; limits stay in `domain/mandate.ts`
+2. [x] AI brain behind the `Brain` interface, with streaming replies; limits stay in `domain/mandate.ts`
 3. [ ] First real incoming call; confirm the WebSocket signature format against Twilio
-4. [ ] Outgoing call: only to a number the user approves, and it says it is an AI first
+4. [x] Outgoing call: only to a number the user approves, and it says it is an AI first (first real calls worked on 22 December)
 5. [ ] Agreement summary and coaching notes, saved after the call
 6. [ ] Hosting, judge access and an abuse check on the public number
 7. [ ] Demo video (under 3 minutes) and final Devpost text

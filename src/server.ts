@@ -6,11 +6,16 @@ import { CallBudget } from "./budget.ts";
 import type { Config } from "./config.ts";
 import { CallSession } from "./session.ts";
 import { parseIncoming } from "./twilio/messages.ts";
-import { busyTwiml, relayTwiml } from "./twilio/twiml.ts";
+import { busyTwiml, hangupTwiml, outgoingTwiml, relayTwiml } from "./twilio/twiml.ts";
 
 const MAX_BODY = 64 * 1024;
 
-export function createApp(config: Config, newBrain: () => Brain): Server {
+/** Brains for calls we are placing, by a random ID that is part of the signed URL. */
+export type OutgoingCalls = Map<string, Brain>;
+
+const OUTGOING = /^\/(voice|relay)\/([0-9a-f-]{36})$/;
+
+export function createApp(config: Config, newBrain: () => Brain, outgoing: OutgoingCalls = new Map()): Server {
   const budget = new CallBudget(config);
   const relayUrl = `${config.publicUrl.replace(/^https/, "wss")}/relay`;
 
@@ -24,7 +29,8 @@ export function createApp(config: Config, newBrain: () => Brain): Server {
       res.end("ok");
       return;
     }
-    if (req.method !== "POST" || req.url !== "/voice") {
+    const id = outgoingId(req.url, "voice");
+    if (req.method !== "POST" || (req.url !== "/voice" && !id)) {
       res.writeHead(404).end();
       return;
     }
@@ -34,11 +40,16 @@ export function createApp(config: Config, newBrain: () => Brain): Server {
         res.writeHead(413).end();
         return;
       }
-      if (!signed(req, `${config.publicUrl}/voice`, Object.fromEntries(new URLSearchParams(body)))) {
+      if (!signed(req, `${config.publicUrl}${req.url}`, Object.fromEntries(new URLSearchParams(body)))) {
         res.writeHead(403).end();
         return;
       }
       res.setHeader("content-type", "text/xml");
+      if (id) {
+        const brain = outgoing.get(id);
+        res.end(brain && budget.canStart() ? outgoingTwiml(`${relayUrl}/${id}`, brain.greeting) : hangupTwiml());
+        return;
+      }
       res.end(budget.canStart() ? relayTwiml(relayUrl, newBrain().greeting) : busyTwiml());
     } catch {
       if (!res.headersSent) res.writeHead(400);
@@ -49,13 +60,23 @@ export function createApp(config: Config, newBrain: () => Brain): Server {
   const sockets = new WebSocketServer({ noServer: true, maxPayload: MAX_BODY });
   server.on("upgrade", (req, socket, head) => {
     const refuse = (status: string) => socket.end(`HTTP/1.1 ${status}\r\nConnection: close\r\n\r\n`);
-    if (req.url !== "/relay") return refuse("404 Not Found");
-    if (!signed(req, relayUrl, {})) return refuse("403 Forbidden");
+    const id = outgoingId(req.url, "relay");
+    if (req.url !== "/relay" && !id) return refuse("404 Not Found");
+    if (!signed(req, id ? `${relayUrl}/${id}` : relayUrl, {})) return refuse("403 Forbidden");
     if (!budget.canStart()) return refuse("403 Forbidden");
-    sockets.handleUpgrade(req, socket, head, (ws) => runCall(ws, newBrain(), budget));
+    const brain = id ? outgoing.get(id) : newBrain();
+    if (!brain) return refuse("404 Not Found");
+    // One connection per outgoing call, so its ID cannot be used again.
+    if (id) outgoing.delete(id);
+    sockets.handleUpgrade(req, socket, head, (ws) => runCall(ws, brain, budget));
   });
   server.on("close", () => sockets.close());
   return server;
+}
+
+function outgoingId(url: string | undefined, kind: "voice" | "relay"): string | undefined {
+  const match = OUTGOING.exec(url ?? "");
+  return match?.[1] === kind ? match[2] : undefined;
 }
 
 function runCall(ws: WebSocket, brain: Brain, budget: CallBudget): void {

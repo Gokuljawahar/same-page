@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { GenerateContentParameters, Part } from "@google/genai";
 import { GeminiBrain, type Generate } from "../src/brain/gemini.ts";
+import { PracticeRole } from "../src/brain/practice.ts";
 import { CallSession } from "../src/session.ts";
 import type { Outgoing } from "../src/twilio/messages.ts";
 
@@ -19,9 +20,10 @@ function setup(...rounds: Part[][]) {
       for (const part of parts) yield { candidates: [{ content: { role: "model", parts: [part] } }] };
     })();
   };
-  const brain = new GeminiBrain(generate, "test-model");
+  const role = new PracticeRole();
+  const brain = new GeminiBrain(role, generate, "test-model");
   const sent: Outgoing[] = [];
-  return { brain, requests, sent, session: new CallSession(brain, (m) => sent.push(m)) };
+  return { role, requests, sent, session: new CallSession(brain, (m) => sent.push(m)) };
 }
 
 test("speech is streamed in pieces, without the model's thoughts", async () => {
@@ -38,7 +40,7 @@ test("speech is streamed in pieces, without the model's thoughts", async () => {
 });
 
 test("the model cannot record an agreement above the limit", async () => {
-  const { brain, sent, session, requests } = setup(
+  const { role, sent, session, requests } = setup(
     [use("save_case", { company: "Acme", charged: 900, max_pay: 500 })],
     [use("record_agreement", { amount: 600 })],
     [{ text: "That is above your limit." }],
@@ -46,13 +48,13 @@ test("the model cannot record an agreement above the limit", async () => {
     [{ text: "Recorded. Goodbye." }, use("end_call")],
   );
   await session.handle(say("yes, six hundred is fine"));
-  assert.equal(brain.case.agreed, undefined);
+  assert.equal(role.case.agreed, undefined);
   const last = JSON.stringify(requests[2]?.contents);
   assert.match(last, /above the caller's limit of 500/);
   assert.match(last, /"thoughtSignature":"sig"/);
 
   await session.handle(say("yes, 450"));
-  assert.equal(brain.case.agreed, 450);
+  assert.equal(role.case.agreed, 450);
   assert.match(String(requests[3]?.config?.systemInstruction), /Caller's limit: 500/);
   assert.match(spoken(sent), /Goodbye/);
   assert.deepEqual(sent.at(-1), { type: "end" });
@@ -72,25 +74,25 @@ test("saying goodbye ends the call even if the model forgets to hang up", async 
 });
 
 test("an agreement sent together with a hang-up is still recorded", async () => {
-  const { brain, sent, session } = setup(
+  const { role, sent, session } = setup(
     [{ text: "Goodbye!" }, use("record_agreement", { amount: 450 }), use("end_call")],
     [{ text: " Take care." }],
   );
-  brain.case.open("Acme", 900, 500);
+  role.case.open("Acme", 900, 500);
   await session.handle(say("yes, 450"));
-  assert.equal(brain.case.agreed, 450);
+  assert.equal(role.case.agreed, 450);
   assert.deepEqual(sent.at(-1), { type: "end" });
 });
 
 test("bad tool values are rejected and correcting the case clears the agreement", () => {
-  const { brain } = setup();
-  assert.equal(brain.case.agree(10).ok, false);
-  assert.equal(brain.case.open("Acme", "900", 500).ok, false);
-  assert.equal(brain.case.open("Acme", 500, 900).ok, false);
-  assert.equal(brain.case.open("Acme", 900, 500).ok, true);
-  assert.equal(brain.case.agree(500).ok, true);
-  assert.equal(brain.case.open("Acme", 900, 400).ok, true);
-  assert.equal(brain.case.agreed, undefined);
+  const { role } = setup();
+  assert.equal(role.case.agree(10).ok, false);
+  assert.equal(role.case.open("Acme", "900", 500).ok, false);
+  assert.equal(role.case.open("Acme", 500, 900).ok, false);
+  assert.equal(role.case.open("Acme", 900, 500).ok, true);
+  assert.equal(role.case.agree(500).ok, true);
+  assert.equal(role.case.open("Acme", 900, 400).ok, true);
+  assert.equal(role.case.agreed, undefined);
 });
 
 test("silence and endless tool calls end in an apology, not dead air", async () => {
@@ -108,7 +110,8 @@ test("interrupting mid-reply stops speech and any tool use after it", async () =
   const sent: Outgoing[] = [];
   let resume!: () => void;
   const paused = new Promise<void>((resolve) => (resume = resolve));
-  const slow = new GeminiBrain(async () => (async function* () {
+  const role = new PracticeRole();
+  const slow = new GeminiBrain(role, async () => (async function* () {
     yield { candidates: [{ content: { parts: [{ text: "Let me save " }] } }] };
     await paused;
     yield { candidates: [{ content: { parts: [use("save_case", { company: "A", charged: 2, max_pay: 1 })] } }] };
@@ -120,6 +123,6 @@ test("interrupting mid-reply stops speech and any tool use after it", async () =
   resume();
   await turn;
   assert.equal(live.history.at(-1)?.text, "Let me");
-  assert.equal(slow.case.mandate, undefined);
+  assert.equal(role.case.mandate, undefined);
   assert.equal(sent.length, 1);
 });
