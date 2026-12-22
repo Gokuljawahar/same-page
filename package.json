@@ -1,0 +1,27 @@
+{
+  "name": "same-page",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Practise a difficult phone call, let an AI agent make it, and finish with one confirmed record of what was agreed.",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "start": "node --env-file=.env src/main.ts",
+    "simulate": "node src/simulate.ts",
+    "test": "node --test \"test/*.test.ts\"",
+    "typecheck": "tsc",
+    "check": "npm run typecheck && npm test"
+  },
+  "dependencies": {
+    "twilio": "^6.4.1",
+    "ws": "^8.23.4"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/ws": "^8.18.2",
+    "typescript": "^7.1.2"
+  }
+}
