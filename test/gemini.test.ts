@@ -58,6 +58,30 @@ test("the model cannot record an agreement above the limit", async () => {
   assert.deepEqual(sent.at(-1), { type: "end" });
 });
 
+test("asking to hang up before saying goodbye still ends the call", async () => {
+  const { sent, session } = setup([use("end_call")], [{ text: "Goodbye!" }]);
+  await session.handle(say("bye"));
+  assert.match(spoken(sent), /Goodbye!/);
+  assert.deepEqual(sent.at(-1), { type: "end" });
+});
+
+test("saying goodbye ends the call even if the model forgets to hang up", async () => {
+  const { sent, session } = setup([{ text: "Good" }, { text: "bye, and good luck!" }]);
+  await session.handle(say("thanks"));
+  assert.deepEqual(sent.at(-1), { type: "end" });
+});
+
+test("an agreement sent together with a hang-up is still recorded", async () => {
+  const { brain, sent, session } = setup(
+    [{ text: "Goodbye!" }, use("record_agreement", { amount: 450 }), use("end_call")],
+    [{ text: " Take care." }],
+  );
+  brain.case.open("Acme", 900, 500);
+  await session.handle(say("yes, 450"));
+  assert.equal(brain.case.agreed, 450);
+  assert.deepEqual(sent.at(-1), { type: "end" });
+});
+
 test("bad tool values are rejected and correcting the case clears the agreement", () => {
   const { brain } = setup();
   assert.equal(brain.case.agree(10).ok, false);
