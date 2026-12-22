@@ -9,7 +9,7 @@ import { createApp } from "../src/server.ts";
 
 const token = "test-token";
 const app = createApp(
-  { authToken: token, publicUrl: "https://example.test", port: 0, maxCallSeconds: 60, maxTotalMinutes: 5, maxConcurrentCalls: 1 },
+  { authToken: token, publicUrl: "https://example.test", port: 0, geminiModel: "unused", maxCallSeconds: 60, maxTotalMinutes: 5, maxConcurrentCalls: 1 },
   () => new ScriptedBrain(),
 );
 const sign = (url: string, params = {}) => twilio.getExpectedTwilioSignature(token, url, params);

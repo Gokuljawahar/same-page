@@ -29,11 +29,17 @@ export class CallSession {
     this.#pending = pending;
     this.history.push({ role: "caller", text: message.voicePrompt });
     try {
-      const reply = await this.#brain.reply(this.history, pending.signal);
+      let turn: Turn | undefined;
+      const { endCall } = await this.#brain.reply(this.history, pending.signal, (text) => {
+        if (pending.signal.aborted) return;
+        if (turn) turn.text += text;
+        else this.history.push((turn = { role: "agent", text }));
+        this.#send({ type: "text", token: text, last: false });
+      });
       if (pending.signal.aborted) return;
-      this.history.push({ role: "agent", text: reply.text });
-      this.#send({ type: "text", token: reply.text, last: true });
-      if (reply.endCall) this.#send({ type: "end" });
+      // Streamed pieces are open-ended; this empty one closes the reply.
+      this.#send({ type: "text", token: "", last: true });
+      if (endCall) this.#send({ type: "end" });
     } catch (error) {
       if (pending.signal.aborted) return;
       console.error("Reply failed:", error instanceof Error ? error.message : "unknown error");

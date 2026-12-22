@@ -1,12 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { Brain, Reply } from "../src/brain/brain.ts";
+import type { Brain } from "../src/brain/brain.ts";
 import { ScriptedBrain } from "../src/brain/scripted.ts";
 import { CallBudget } from "../src/budget.ts";
 import { decide, parseAmount } from "../src/domain/mandate.ts";
 import { CallSession } from "../src/session.ts";
 import { parseIncoming, type Outgoing } from "../src/twilio/messages.ts";
 
+const spoken = (sent: Outgoing[]) => sent.map((m) => (m.type === "text" ? m.token : "")).join("");
 const say = (voicePrompt: string) => ({ type: "prompt", voicePrompt, last: true }) as const;
 
 test("limits are enforced at the boundary", () => {
@@ -32,26 +33,33 @@ test("a whole practice call refuses an over-limit figure, then agrees and ends",
   const sent: Outgoing[] = [];
   const session = new CallSession(new ScriptedBrain(), (m) => sent.push(m));
   for (const line of ["Acme.", "900", "500", "600"]) await session.handle(say(line));
-  assert.match(JSON.stringify(sent.at(-1)), /above the limit/);
+  assert.match(spoken(sent), /above the limit/);
   await session.handle(say("450"));
   await session.handle(say("that's not right"));
-  assert.match(JSON.stringify(sent.at(-1)), /correct it/);
+  assert.match(spoken(sent), /correct it/);
   await session.handle(say("400"));
   await session.handle(say("yes"));
-  assert.match(JSON.stringify(sent.at(-2)), /settled on 400 instead of 900/);
+  assert.match(spoken(sent), /settled on 400 instead of 900/);
   assert.deepEqual(sent.at(-1), { type: "end" });
 });
 
 test("interrupting drops the pending reply and keeps only what was heard", async () => {
-  let release!: (reply: Reply) => void;
-  const brain: Brain = { greeting: "Hello there, friend", reply: () => new Promise((r) => (release = r)) };
+  let release!: () => void;
+  const brain: Brain = {
+    greeting: "Hello there, friend",
+    reply: async (_history, _signal, speak) => {
+      await new Promise<void>((resolve) => (release = resolve));
+      speak("too late");
+      return {};
+    },
+  };
   const sent: Outgoing[] = [];
   const session = new CallSession(brain, (m) => sent.push(m));
   await session.handle({ type: "interrupt", utteranceUntilInterrupt: "Hello" });
   assert.equal(session.history[0]?.text, "Hello");
   const first = session.handle(say("one"));
   await session.handle({ type: "interrupt", utteranceUntilInterrupt: "" });
-  release({ text: "too late" });
+  release();
   await first;
   assert.deepEqual(sent, []);
 });

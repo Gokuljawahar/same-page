@@ -8,10 +8,11 @@ Built for the Twilio Voice AI Hackathon, Track 1. **In development.**
 
 - A scripted bill-dispute *practice* call: Same Page plays the company, enforces your limit and reads back the agreement
 - A Twilio Conversation Relay server with signature checks and interruption handling
+- A Gemini brain with streamed replies, tested only against a fake model so far; the spending limit is enforced in code
 - A free typed simulator that runs the same call logic
 - Credit guards: call length, total minutes and simultaneous calls
 
-Not built yet: the AI model, outgoing calls, saved summaries and coaching. See [docs/PLAN.md](docs/PLAN.md).
+Not built yet: outgoing calls and saved summaries. See [docs/PLAN.md](docs/PLAN.md).
 
 ## Try it (no accounts needed)
 
@@ -22,6 +23,8 @@ npm install
 npm run simulate
 npm run check
 ```
+
+To talk to the real model by text, put `GEMINI_API_KEY` in `.env` and run `npm run simulate:ai`.
 
 ## Connect a phone number
 

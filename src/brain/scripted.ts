@@ -1,5 +1,9 @@
 import { decide, parseAmount, type Mandate } from "../domain/mandate.ts";
-import type { Brain, Reply, Turn } from "./brain.ts";
+import type { Brain, ReplyResult, Turn } from "./brain.ts";
+
+interface Line extends ReplyResult {
+  readonly text: string;
+}
 
 type Step = "company" | "charged" | "maxPay" | "offer" | "confirm" | "done";
 
@@ -13,7 +17,13 @@ export class ScriptedBrain implements Brain {
   #mandate: Mandate | undefined;
   #agreed: number | undefined;
 
-  async reply(history: readonly Turn[]): Promise<Reply> {
+  async reply(history: readonly Turn[], _signal: AbortSignal, say: (text: string) => void): Promise<ReplyResult> {
+    const { text, endCall } = this.#next(history);
+    say(text);
+    return { endCall };
+  }
+
+  #next(history: readonly Turn[]): Line {
     const said = history.at(-1)?.text.trim() ?? "";
     const amount = parseAmount(said);
     switch (this.#step) {
